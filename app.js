@@ -8,7 +8,7 @@
 const CONFIG = {
 
   catalogUrl:
-    "https://www.tdtchannels.com/lists/radio.json",
+    "./radio.json",
 
   storageKey:
     "mi-radio-v2-favorites",
