@@ -1,5 +1,5 @@
 const CACHE =
-  "mi-radio-v2";
+  "mi-radio-v3";
 
 
 const FILES = [
@@ -8,7 +8,8 @@ const FILES = [
   "./index.html",
   "./styles.css",
   "./app.js",
-  "./manifest.json"
+  "./manifest.json",
+  "./radio.json"
 
 ];
 
