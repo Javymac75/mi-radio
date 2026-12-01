@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+
+  <meta charset="UTF-8">
+
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
+  >
+
+  <meta
+    name="theme-color"
+    content="#08090d"
+  >
+
+  <meta
+    name="description"
+    content="Reproductor de radio streaming"
+  >
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="styles.css">
+
+  <title>Mi Radio</title>
+
+</head>
+
+<body>
+
+<header class="header">
+
+  <div>
+    <div class="brand">📻 Mi Radio</div>
+    <div class="brand-subtitle">
+      Streaming
+    </div>
+  </div>
+
+  <button
+    id="settingsButton"
+    class="header-button"
+    aria-label="Configuración"
+  >
+    ⚙️
+  </button>
+
+</header>
+
+
+<main>
+
+<!-- ================= PLAYER ================= -->
+
+<section
+  id="playerScreen"
+  class="screen active"
+>
+
+  <div class="player">
+
+    <div class="artwork">
+
+      <img
+        id="stationLogo"
+        alt=""
+      >
+
+      <div
+        id="stationPlaceholder"
+        class="artwork-placeholder"
+      >
+        📻
+      </div>
+
+    </div>
+
+
+    <h1 id="stationName">
+      Selecciona una emisora
+    </h1>
+
+    <div
+      id="songTitle"
+      class="song-title"
+    >
+      Radio streaming
+    </div>
+
+
+    <div
+      id="playerStatus"
+      class="player-status"
+    >
+      Listo
+    </div>
+
+
+    <audio
+      id="audio"
+      preload="none"
+      playsinline
+    ></audio>
+
+
+    <button
+      id="playButton"
+      class="play-button"
+      aria-label="Reproducir"
+    >
+      ▶
+    </button>
+
+
+    <div class="volume">
+
+      <span>🔈</span>
+
+      <input
+        id="volume"
+        type="range"
+        min="0"
+        max="1"
+        step="0.01"
+        value="1"
+      >
+
+      <span>🔊</span>
+
+    </div>
+
+
+    <div class="player-actions">
+
+      <button
+        id="favoriteButton"
+        class="secondary-button"
+      >
+        ♡ Favorito
+      </button>
+
+      <button
+        id="timerButton"
+        class="secondary-button"
+      >
+        ⏱ Temporizador
+      </button>
+
+    </div>
+
+
+    <div
+      id="sourceSelector"
+      class="source-selector hidden"
+    >
+
+      <label for="sourceSelect">
+        Fuente de emisión
+      </label>
+
+      <select id="sourceSelect"></select>
+
+    </div>
+
+  </div>
+
+</section>
+
+
+<!-- ================= SEARCH ================= -->
+
+<section
+  id="searchScreen"
+  class="screen"
+>
+
+  <div class="section-title">
+
+    <h2>Buscar radios</h2>
+
+    <button
+      id="refreshButton"
+      class="small-button"
+    >
+      ↻
+    </button>
+
+  </div>
+
+
+  <div class="search">
+
+    <span>🔎</span>
+
+    <input
+      id="searchInput"
+      type="search"
+      placeholder="Buscar emisora..."
+    >
+
+  </div>
+
+
+  <div class="filters">
+
+    <select id="countryFilter">
+      <option value="">
+        Todos los países
+      </option>
+    </select>
+
+    <select id="areaFilter">
+      <option value="">
+        Todos
+      </option>
+    </select>
+
+  </div>
+
+
+  <div
+    id="catalogStatus"
+    class="catalog-status"
+  >
+    Cargando catálogo...
+  </div>
+
+
+  <div
+    id="radioResults"
+    class="radio-list"
+  ></div>
+
+</section>
+
+
+<!-- ================= FAVORITES ================= -->
+
+<section
+  id="favoritesScreen"
+  class="screen"
+>
+
+  <div class="section-title">
+
+    <h2>Mis radios</h2>
+
+    <button
+      id="addStationButton"
+      class="add-button"
+    >
+      + Añadir
+    </button>
+
+  </div>
+
+
+  <div
+    id="favoritesList"
+    class="radio-list"
+  ></div>
+
+
+  <div
+    id="emptyFavorites"
+    class="empty"
+  >
+
+    <div class="empty-icon">
+      ♡
+    </div>
+
+    <h3>
+      No tienes emisoras
+    </h3>
+
+    <p>
+      Busca una radio o añade una emisora manualmente.
+    </p>
+
+  </div>
+
+</section>
+
+
+<!-- ================= SETTINGS ================= -->
+
+<section
+  id="settingsScreen"
+  class="screen"
+>
+
+  <h2>Configuración</h2>
+
+
+  <div class="settings">
+
+    <label class="setting">
+
+      <div>
+
+        <strong>
+          Tema oscuro
+        </strong>
+
+        <small>
+          Apariencia de la aplicación
+        </small>
+
+      </div>
+
+      <input
+        id="darkMode"
+        type="checkbox"
+        checked
+      >
+
+    </label>
+
+
+    <label class="setting">
+
+      <div>
+
+        <strong>
+          Reconexión automática
+        </strong>
+
+        <small>
+          Intentar recuperar una emisión perdida
+        </small>
+
+      </div>
+
+      <input
+        id="autoReconnect"
+        type="checkbox"
+        checked
+      >
+
+    </label>
+
+
+    <button
+      id="clearFavorites"
+      class="danger-button"
+    >
+      Borrar emisoras guardadas
+    </button>
+
+
+    <div class="about">
+
+      <strong>
+        Mi Radio
+      </strong>
+
+      <p>
+        Catálogo de emisoras proporcionado por TDTChannels.
+      </p>
+
+      <a
+        href="https://github.com/LaQuay/TDTChannels"
+        target="_blank"
+        rel="noopener"
+      >
+        Proyecto TDTChannels
+      </a>
+
+    </div>
+
+  </div>
+
+</section>
+
+</main>
+
+
+<!-- ================= BOTTOM NAV ================= -->
+
+<nav class="bottom-nav">
+
+  <button
+    class="nav active"
+    data-screen="playerScreen"
+  >
+    <span>🎵</span>
+    <small>Radio</small>
+  </button>
+
+  <button
+    class="nav"
+    data-screen="searchScreen"
+  >
+    <span>🔎</span>
+    <small>Buscar</small>
+  </button>
+
+  <button
+    class="nav"
+    data-screen="favoritesScreen"
+  >
+    <span>❤️</span>
+    <small>Favoritos</small>
+  </button>
+
+</nav>
+
+
+<!-- ================= ADD STATION MODAL ================= -->
+
+<div
+  id="stationModal"
+  class="modal"
+>
+
+  <div class="modal-card">
+
+    <div class="modal-header">
+
+      <h2>
+        Añadir emisora
+      </h2>
+
+      <button
+        id="closeModal"
+        class="close-button"
+      >
+        ×
+      </button>
+
+    </div>
+
+
+    <form id="stationForm">
+
+      <label>
+
+        Nombre
+
+        <input
+          id="stationNameInput"
+          required
+          placeholder="Mi emisora"
+        >
+
+      </label>
+
+
+      <label>
+
+        URL del streaming
+
+        <input
+          id="stationUrlInput"
+          type="url"
+          required
+          placeholder="https://servidor/stream.mp3"
+        >
+
+      </label>
+
+
+      <label>
+
+        URL del logo
+
+        <input
+          id="stationLogoInput"
+          type="url"
+          placeholder="https://servidor/logo.png"
+        >
+
+      </label>
+
+
+      <label>
+
+        Formato
+
+        <select id="stationFormatInput">
+
+          <option value="auto">
+            Automático
+          </option>
+
+          <option value="mp3">
+            MP3
+          </option>
+
+          <option value="aac">
+            AAC
+          </option>
+
+          <option value="ogg">
+            OGG
+          </option>
+
+          <option value="m3u8">
+            HLS / M3U8
+          </option>
+
+        </select>
+
+      </label>
+
+
+      <button
+        type="submit"
+        class="save-button"
+      >
+        Guardar emisora
+      </button>
+
+    </form>
+
+  </div>
+
+</div>
+
+
+<!-- ================= TIMER MODAL ================= -->
+
+<div
+  id="timerModal"
+  class="modal"
+>
+
+  <div class="modal-card">
+
+    <div class="modal-header">
+
+      <h2>
+        Temporizador
+      </h2>
+
+      <button
+        id="closeTimer"
+        class="close-button"
+      >
+        ×
+      </button>
+
+    </div>
+
+
+    <div class="timer-options">
+
+      <button data-minutes="15">
+        15 min
+      </button>
+
+      <button data-minutes="30">
+        30 min
+      </button>
+
+      <button data-minutes="45">
+        45 min
+      </button>
+
+      <button data-minutes="60">
+        60 min
+      </button>
+
+      <button data-minutes="90">
+        90 min
+      </button>
+
+      <button data-minutes="0">
+        Cancelar
+      </button>
+
+    </div>
+
+  </div>
+
+</div>
+
+
+<!-- hls.js -->
+
+<script
+  src="https://cdn.jsdelivr.net/npm/hls.js@1"
+></script>
+
+<script src="app.js"></script>
+
+</body>
+
+</html>

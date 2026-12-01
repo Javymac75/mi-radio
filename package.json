@@ -1,0 +1,14 @@
+{
+  "name": "mi-radio",
+  "version": "2.0.0",
+  "description": "Aplicación de radio streaming",
+  "private": true,
+  "scripts": {
+    "dev": "npx serve .",
+    "preview": "npx serve ."
+  },
+  "dependencies": {
+    "hls.js": "^1.6.0"
+  },
+  "devDependencies": {}
+}
