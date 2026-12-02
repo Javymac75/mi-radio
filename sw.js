@@ -1,5 +1,5 @@
 const CACHE =
-  "mi-radio-v3";
+  "mi-radio-v11";
 
 
 const FILES = [
@@ -84,6 +84,8 @@ self.addEventListener(
       url.includes(
         "tdtchannels.com/lists/radio.json"
       ) ||
+      url.includes("tdtchannels.com/epg/RADIO.json") ||
+      url.endsWith("/radio-epg.json") ||
       url.includes(".m3u8") ||
       url.includes(".mp3") ||
       url.includes(".aac") ||

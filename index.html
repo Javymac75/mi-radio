@@ -54,115 +54,36 @@
 <!-- ================= PLAYER ================= -->
 
 <section
-  id="playerScreen"
+  id="radioScreen"
   class="screen active"
 >
 
-  <div class="player">
-
-    <div class="artwork">
-
-      <img
-        id="stationLogo"
-        alt=""
-      >
-
-      <div
-        id="stationPlaceholder"
-        class="artwork-placeholder"
-      >
-        📻
+  <section id="nowPlayingCard" class="now-playing-card" aria-live="polite">
+    <div class="now-playing-heading">
+      <span class="live-dot"></span> SONANDO AHORA
+    </div>
+    <div class="now-playing-content">
+      <div class="now-playing-art">
+        <img id="nowPlayingLogo" alt="">
+        <span id="nowPlayingPlaceholder">📻</span>
       </div>
-
+      <div class="now-playing-info">
+        <h3 id="nowPlayingName">Selecciona una emisora</h3>
+        <p id="nowPlayingStatus">Elige una emisora de tu lista para empezar</p>
+      </div>
+      <div class="now-playing-equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     </div>
+  </section>
 
+  <div class="section-title saved-heading">
+    <h2>Mis emisoras</h2>
+  </div>
 
-    <h1 id="stationName">
-      Selecciona una emisora
-    </h1>
-
-    <div
-      id="songTitle"
-      class="song-title"
-    >
-      Radio streaming
-    </div>
-
-
-    <div
-      id="playerStatus"
-      class="player-status"
-    >
-      Listo
-    </div>
-
-
-    <audio
-      id="audio"
-      preload="none"
-      playsinline
-    ></audio>
-
-
-    <button
-      id="playButton"
-      class="play-button"
-      aria-label="Reproducir"
-    >
-      ▶
-    </button>
-
-
-    <div class="volume">
-
-      <span>🔈</span>
-
-      <input
-        id="volume"
-        type="range"
-        min="0"
-        max="1"
-        step="0.01"
-        value="1"
-      >
-
-      <span>🔊</span>
-
-    </div>
-
-
-    <div class="player-actions">
-
-      <button
-        id="favoriteButton"
-        class="secondary-button"
-      >
-        ♡ Favorito
-      </button>
-
-      <button
-        id="timerButton"
-        class="secondary-button"
-      >
-        ⏱ Temporizador
-      </button>
-
-    </div>
-
-
-    <div
-      id="sourceSelector"
-      class="source-selector hidden"
-    >
-
-      <label for="sourceSelect">
-        Fuente de emisión
-      </label>
-
-      <select id="sourceSelect"></select>
-
-    </div>
-
+  <div id="radioLibraryList" class="radio-list"></div>
+  <div id="emptyRadioLibrary" class="empty">
+    <div class="empty-icon">📻</div>
+    <h3>Aún no tienes emisoras</h3>
+    <p>Entra en Buscar y pulsa + para añadir las que quieras escuchar.</p>
   </div>
 
 </section>
@@ -244,14 +165,9 @@
 
   <div class="section-title">
 
-    <h2>Mis radios</h2>
+    <h2>Favoritos</h2>
 
-    <button
-      id="addStationButton"
-      class="add-button"
-    >
-      + Añadir
-    </button>
+
 
   </div>
 
@@ -272,11 +188,11 @@
     </div>
 
     <h3>
-      No tienes emisoras
+      Aún no tienes favoritos
     </h3>
 
     <p>
-      Busca una radio o añade una emisora manualmente.
+      Marca con el corazón las emisoras de tu colección Radio.
     </p>
 
   </div>
@@ -377,13 +293,104 @@
 </main>
 
 
+<!-- ================= QUICK TOOLS ================= -->
+<div class="quick-tools" aria-label="Herramientas de radio">
+  <button id="timerButton" class="quick-tool" type="button">
+    <span aria-hidden="true">⏱</span><small>Temporizador</small>
+  </button>
+  <button id="scheduleButton" class="quick-tool" type="button">
+    <span aria-hidden="true">▦</span><small>Programación</small>
+  </button>
+  <button id="historyButton" class="quick-tool" type="button">
+    <span aria-hidden="true">♫</span><small>Historial</small>
+  </button>
+</div>
+
+<!-- ================= MINI PLAYER GLOBAL ================= -->
+  <div class="player">
+
+    <div class="artwork">
+
+      <img
+        id="stationLogo"
+        alt=""
+      >
+
+      <div
+        id="stationPlaceholder"
+        class="artwork-placeholder"
+      >
+        📻
+      </div>
+
+    </div>
+
+
+    <h1 id="stationName">
+      Selecciona una emisora
+    </h1>
+
+    <div
+      id="songTitle"
+      class="song-title"
+    >
+      Radio streaming
+    </div>
+
+
+    <div
+      id="playerStatus"
+      class="player-status"
+    >
+      Listo
+    </div>
+
+
+    <audio
+      id="audio"
+      preload="none"
+      playsinline
+    ></audio>
+
+
+    <button
+      id="playButton"
+      class="play-button"
+      aria-label="Reproducir"
+    >
+      ▶
+    </button>
+
+
+    <div class="volume">
+
+      <span>🔈</span>
+
+      <input
+        id="volume"
+        type="range"
+        min="0"
+        max="1"
+        step="0.01"
+        value="1"
+      >
+
+      <span>🔊</span>
+
+    </div>
+
+
+
+  </div>
+
+
 <!-- ================= BOTTOM NAV ================= -->
 
 <nav class="bottom-nav">
 
   <button
     class="nav active"
-    data-screen="playerScreen"
+    data-screen="radioScreen"
   >
     <span>🎵</span>
     <small>Radio</small>
@@ -391,18 +398,18 @@
 
   <button
     class="nav"
-    data-screen="searchScreen"
+    data-screen="favoritesScreen"
   >
-    <span>🔎</span>
-    <small>Buscar</small>
+    <span>♥</span>
+    <small>Favoritos</small>
   </button>
 
   <button
     class="nav"
-    data-screen="favoritesScreen"
+    data-screen="searchScreen"
   >
-    <span>❤️</span>
-    <small>Favoritos</small>
+    <span>⌕</span>
+    <small>Buscar</small>
   </button>
 
 </nav>
@@ -575,6 +582,55 @@
 
   </div>
 
+</div>
+
+
+<!-- ================= SOURCE CHOOSER MODAL ================= -->
+<div id="sourceModal" class="modal" aria-hidden="true">
+  <div class="modal-card source-modal-card">
+    <div class="modal-header">
+      <div>
+        <h2>Elegir calidad de audio</h2>
+        <p class="modal-subtitle">Selecciona la fuente para empezar a escuchar</p>
+      </div>
+      <button id="closeSourceChooser" class="close-button" type="button" aria-label="Cancelar">×</button>
+    </div>
+    <div id="sourceChoices" class="source-choices"></div>
+  </div>
+</div>
+
+<!-- ================= SCHEDULE MODAL ================= -->
+<div id="scheduleModal" class="modal" aria-hidden="true">
+  <div class="modal-card schedule-modal-card">
+    <div class="modal-header">
+      <div>
+        <h2>Programación</h2>
+        <p id="scheduleStationName" class="modal-subtitle">Selecciona una emisora</p>
+      </div>
+      <button id="closeSchedule" class="close-button" type="button" aria-label="Cerrar">×</button>
+    </div>
+    <div id="scheduleContent" class="schedule-content" aria-live="polite">Selecciona una emisora para consultar su guía.</div>
+    <p class="modal-footnote">Datos de la guía EPG de TDTChannels. La disponibilidad depende de cada emisora.</p>
+    <a id="scheduleExternalLink" class="modal-link" href="https://www.tdtchannels.com/epg/RADIO.json" target="_blank" rel="noopener">Abrir JSON EPG de TDTChannels</a>
+  </div>
+</div>
+
+
+<!-- ================= HISTORY MODAL ================= -->
+<div id="historyModal" class="modal" aria-hidden="true">
+  <div class="modal-card history-modal-card">
+    <div class="modal-header">
+      <div>
+        <h2>Historial</h2>
+        <p class="modal-subtitle">Tus últimas 20 canciones detectadas</p>
+      </div>
+      <button id="closeHistory" class="close-button" type="button" aria-label="Cerrar">×</button>
+    </div>
+    <p class="history-note">Solo aparecerán canciones cuando el navegador pueda leer metadatos ID3/ICY compatibles. En emisiones directas MP3/AAC, los navegadores suelen ocultar los metadatos ICY; no todas las radios permiten leerlos desde una web.</p>
+    <div id="historyList" class="history-list"></div>
+    <div id="historyEmpty" class="history-empty">Todavía no se han recibido títulos de canciones.</div>
+    <button id="clearHistory" class="history-clear" type="button">Borrar historial</button>
+  </div>
 </div>
 
 

@@ -13,6 +13,9 @@ const CONFIG = {
   storageKey:
     "mi-radio-v2-favorites",
 
+  libraryKey:
+    "mi-radio-v3-stations",
+
   settingsKey:
     "mi-radio-v2-settings"
 
@@ -31,6 +34,17 @@ let favorites =
     []
   );
 
+// La colección Radio es independiente de Favoritos.
+// En la primera ejecución migra automáticamente los favoritos existentes.
+let library = loadJSON(CONFIG.libraryKey, null);
+if (!Array.isArray(library)) {
+  library = [...favorites];
+  saveJSON(CONFIG.libraryKey, library);
+}
+// Garantiza que los favoritos siempre pertenezcan a la colección.
+favorites = favorites.filter(item => library.some(saved => saved.id === item.id));
+saveJSON(CONFIG.storageKey, favorites);
+
 let settings =
   loadJSON(
     CONFIG.settingsKey,
@@ -39,6 +53,15 @@ let settings =
       autoReconnect: true
     }
   );
+
+function applyTheme() {
+  const theme = settings.darkMode ? "dark" : "light";
+
+  document.documentElement.setAttribute("data-theme", theme);
+  document.documentElement.style.colorScheme = theme;
+}
+
+applyTheme();
 
 let currentStation = null;
 
@@ -49,6 +72,15 @@ let hls = null;
 let reconnectTimer = null;
 
 let sleepTimer = null;
+
+const HISTORY_KEY = "mi-radio-v1-song-history";
+let songHistory = loadJSON(HISTORY_KEY, []);
+if (!Array.isArray(songHistory)) songHistory = [];
+let lastRecordedTrackKey = "";
+let lastRecordedTrackAt = 0;
+const RADIO_EPG_URL = "https://www.tdtchannels.com/epg/RADIO.json";
+let radioEpg = null;
+let radioEpgPromise = null;
 
 
 /* =====================================================
@@ -87,21 +119,6 @@ const playButton =
 const volume =
   document.getElementById(
     "volume"
-  );
-
-const favoriteButton =
-  document.getElementById(
-    "favoriteButton"
-  );
-
-const sourceSelector =
-  document.getElementById(
-    "sourceSelector"
-  );
-
-const sourceSelect =
-  document.getElementById(
-    "sourceSelect"
   );
 
 
@@ -187,13 +204,8 @@ function showScreen(id) {
     });
 
 
-  if (
-    id === "favoritesScreen"
-  ) {
-
-    renderFavorites();
-
-  }
+  if (id === "radioScreen") renderLibrary();
+  if (id === "favoritesScreen") renderFavorites();
 
 }
 
@@ -300,6 +312,9 @@ function parseCatalog(data) {
 
           logo:
             channel.logo || "",
+
+          epg_id:
+            channel.epg_id || null,
 
           web:
             channel.web || "",
@@ -643,138 +658,58 @@ function populateFilters() {
    STATION UI
 ===================================================== */
 
-function createStationElement(
-  station
-) {
+function createStationElement(station, mode = "search") {
+  const item = document.createElement("article");
+  item.className = "radio-item";
 
-  const item =
-    document.createElement("article");
+  const image = document.createElement("img");
+  image.className = "radio-logo";
+  image.alt = station.name;
+  if (station.logo) image.src = station.logo;
+  image.onerror = () => image.removeAttribute("src");
 
-  item.className =
-    "radio-item";
+  const info = document.createElement("div");
+  info.className = "radio-info";
+  const name = document.createElement("div");
+  name.className = "radio-name";
+  name.textContent = station.name;
+  const meta = document.createElement("div");
+  meta.className = "radio-meta";
+  meta.textContent = [station.area, station.country].filter(Boolean).join(" · ");
+  info.append(name, meta);
 
-
-  const image =
-    document.createElement("img");
-
-  image.className =
-    "radio-logo";
-
-  image.alt =
-    station.name;
-
-  image.src =
-    station.logo;
-
-
-  image.onerror = () => {
-
-    image.removeAttribute(
-      "src"
-    );
-
-  };
-
-
-  const info =
-    document.createElement("div");
-
-  info.className =
-    "radio-info";
-
-
-  const name =
-    document.createElement("div");
-
-  name.className =
-    "radio-name";
-
-  name.textContent =
-    station.name;
-
-
-  const meta =
-    document.createElement("div");
-
-  meta.className =
-    "radio-meta";
-
-  meta.textContent =
-    [
-      station.area,
-      station.country
-    ]
-      .filter(Boolean)
-      .join(" · ");
-
-
-  info.appendChild(name);
-  info.appendChild(meta);
-
-
-  const actions =
-    document.createElement(
-      "div"
-    );
-
-  actions.className =
-    "radio-actions";
-
-
-  const play =
-    document.createElement("button");
-
+  const actions = document.createElement("div");
+  actions.className = "radio-actions";
+  const play = document.createElement("button");
   play.textContent = "▶";
-
-  play.title =
-    "Reproducir";
-
-
-  play.addEventListener(
-    "click",
-    () => {
-
-      playStation(station);
-
-    }
-  );
-
-
-  const favorite =
-    document.createElement("button");
-
-  favorite.textContent =
-    isFavorite(station)
-      ? "♥"
-      : "♡";
-
-
-  favorite.addEventListener(
-    "click",
-    () => {
-
-      toggleFavorite(station);
-
-      favorite.textContent =
-        isFavorite(station)
-          ? "♥"
-          : "♡";
-
-    }
-  );
-
-
+  play.title = "Reproducir";
+  play.addEventListener("click", () => playStation(station));
   actions.appendChild(play);
-  actions.appendChild(favorite);
 
+  if (mode === "search") {
+    const add = document.createElement("button");
+    add.textContent = isInLibrary(station) ? "✓" : "+";
+    add.title = isInLibrary(station) ? "Ya está en Radio" : "Añadir a Radio";
+    add.disabled = isInLibrary(station);
+    add.addEventListener("click", () => { addToLibrary(station); renderSearchResults(); });
+    actions.appendChild(add);
+  } else {
+    const favorite = document.createElement("button");
+    favorite.textContent = isFavorite(station) ? "♥" : "♡";
+    favorite.title = isFavorite(station) ? "Quitar de Favoritos" : "Añadir a Favoritos";
+    favorite.addEventListener("click", () => { toggleFavorite(station); });
+    actions.appendChild(favorite);
 
-  item.appendChild(image);
-  item.appendChild(info);
-  item.appendChild(actions);
+    const remove = document.createElement("button");
+    remove.textContent = "×";
+    remove.title = "Eliminar de Radio";
+    remove.setAttribute("aria-label", "Eliminar " + station.name + " de Radio");
+    remove.addEventListener("click", () => removeFromLibrary(station));
+    actions.appendChild(remove);
+  }
 
-
+  item.append(image, info, actions);
   return item;
-
 }
 
 
@@ -784,42 +719,29 @@ function createStationElement(
 
 async function playStation(
   station,
-  sourceIndex = 0
+  sourceIndex = null
 ) {
-
-  currentStation =
-    station;
-
-
-  clearReconnect();
-
-
-  currentSourceIndex =
-    sourceIndex;
-
-
-  updatePlayer();
-
-
-  const sources =
-    station.options || [];
-
-
+  const sources = station.options || [];
   if (!sources.length) {
-
-    setStatus(
-      "No hay fuentes disponibles"
-    );
-
+    setStatus("No hay fuentes disponibles");
     return;
-
   }
 
+  // Si la emisora ofrece varios formatos, primero dejamos elegir al usuario.
+  // Si cancela, la emisora que ya estaba sonando no se interrumpe.
+  if (sourceIndex === null && sources.length > 1) {
+    const selectedIndex = await chooseStationSource(station);
+    if (selectedIndex === null) return;
+    sourceIndex = selectedIndex;
+  }
 
-  await playSource(
-    sources[currentSourceIndex]
-  );
-
+  currentStation = station;
+  lastRecordedTrackKey = "";
+  songTitle.textContent = "Radio streaming";
+  clearReconnect();
+  currentSourceIndex = Number.isInteger(sourceIndex) ? sourceIndex : 0;
+  updatePlayer();
+  await playSource(sources[currentSourceIndex]);
 }
 
 
@@ -929,26 +851,10 @@ async function playHls(
    * integrado en el elemento media.
    */
 
-  if (
-    audio.canPlayType(
-      "application/vnd.apple.mpegurl"
-    )
-  ) {
-
-    audio.src = url;
-
-    audio.load();
-
-    await audio.play();
-
-    return;
-
-  }
-
-
   /*
-   * Chrome / Android / otros
-   * navegadores compatibles con MSE.
+   * Preferimos hls.js cuando el navegador lo soporta: además de
+   * reproducir HLS, permite leer los metadatos ID3 de los segmentos.
+   * En Safari/iOS sin MSE usamos el reproductor HLS nativo como respaldo.
    */
 
   if (
@@ -972,6 +878,15 @@ async function playHls(
 
     hls.attachMedia(audio);
 
+    // HLS puede transportar metadatos ID3 con el título de la canción.
+    if (Hls.Events.FRAG_PARSING_METADATA) {
+      hls.on(Hls.Events.FRAG_PARSING_METADATA, (_event, data) => {
+        (data.samples || []).forEach(sample => {
+          const parsed = parseStreamMetadata(sample.data || sample);
+          if (parsed) recordSongMetadata(parsed);
+        });
+      });
+    }
 
     await new Promise(
       (resolve, reject) => {
@@ -1042,6 +957,16 @@ async function playHls(
 
   }
 
+  if (
+    audio.canPlayType(
+      "application/vnd.apple.mpegurl"
+    )
+  ) {
+    audio.src = url;
+    audio.load();
+    await audio.play();
+    return;
+  }
 
   throw new Error(
     "HLS no soportado"
@@ -1070,6 +995,438 @@ function destroyHls() {
 
 
 /* =====================================================
+   STREAM METADATA / SONG HISTORY
+===================================================== */
+
+function splitArtistTitle(raw) {
+  const cleaned = String(raw || "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim();
+  if (!cleaned) return null;
+  const titleOnly = cleaned.replace(/^StreamTitle\s*=\s*['\"]?/i, "").replace(/['\"]?;?$/g, "").trim();
+  if (!titleOnly || /^(unknown|radio streaming|live)$/i.test(titleOnly)) return null;
+  const parts = titleOnly.split(/\s+-\s+|\s+–\s+/);
+  if (parts.length >= 2) return { artist: parts.shift().trim(), title: parts.join(" - ").trim() };
+  return { artist: "", title: titleOnly };
+}
+
+function decodeId3Text(frameBytes) {
+  if (!frameBytes || frameBytes.length < 2) return "";
+  const encoding = frameBytes[0];
+  const data = frameBytes.subarray(1);
+  try {
+    if (encoding === 1) return new TextDecoder("utf-16").decode(data).replace(/\0/g, "").trim();
+    if (encoding === 2) return new TextDecoder("utf-16be").decode(data).replace(/\0/g, "").trim();
+    if (encoding === 3) return new TextDecoder("utf-8").decode(data).replace(/\0/g, "").trim();
+    return new TextDecoder("windows-1252").decode(data).replace(/\0/g, "").trim();
+  } catch { return ""; }
+}
+
+function readId3Size(bytes, offset, version) {
+  if (offset + 4 > bytes.length) return 0;
+  if (version >= 4) {
+    return ((bytes[offset] & 0x7f) << 21) |
+      ((bytes[offset + 1] & 0x7f) << 14) |
+      ((bytes[offset + 2] & 0x7f) << 7) |
+      (bytes[offset + 3] & 0x7f);
+  }
+  return bytes[offset] * 0x1000000 + (bytes[offset + 1] << 16) +
+    (bytes[offset + 2] << 8) + bytes[offset + 3];
+}
+
+function parseId3Frames(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 10) return null;
+  let offset = 0;
+  let title = "";
+  let artist = "";
+  let guard = 0;
+
+  // Algunos streams concatenan más de una etiqueta ID3 en el mismo sample.
+  while (offset + 10 <= bytes.length && guard++ < 8) {
+    if (String.fromCharCode(...bytes.subarray(offset, offset + 3)) !== "ID3") {
+      // Permite localizar una cabecera ID3 posterior, pero no interpreta PRIV como texto.
+      let next = -1;
+      for (let i = offset; i + 10 <= bytes.length; i++) {
+        if (bytes[i] === 0x49 && bytes[i + 1] === 0x44 && bytes[i + 2] === 0x33) { next = i; break; }
+      }
+      if (next < 0) break;
+      offset = next;
+    }
+
+    const version = bytes[offset + 3] || 3;
+    const tagSize = readId3Size(bytes, offset + 6, 4);
+    const tagEnd = Math.min(bytes.length, offset + 10 + tagSize);
+    let frameOffset = offset + 10;
+
+    while (frameOffset + 10 <= tagEnd) {
+      const frameId = String.fromCharCode(...bytes.subarray(frameOffset, frameOffset + 4));
+      if (!/^[A-Z0-9]{4}$/.test(frameId) || frameId === "\0\0\0\0") break;
+      const frameSize = readId3Size(bytes, frameOffset + 4, version);
+      if (!frameSize || frameSize < 1 || frameOffset + 10 + frameSize > tagEnd) break;
+      const frameData = bytes.subarray(frameOffset + 10, frameOffset + 10 + frameSize);
+      if (frameId === "TIT2") title = decodeId3Text(frameData) || title;
+      if (frameId === "TPE1") artist = decodeId3Text(frameData) || artist;
+      frameOffset += 10 + frameSize;
+    }
+
+    offset = tagEnd > offset + 10 ? tagEnd : offset + 10;
+  }
+
+  title = title.replace(/^StreamTitle\s*=\s*/i, "").trim();
+  artist = artist.replace(/^StreamArtist\s*=\s*/i, "").trim();
+  return title && !/^(unknown|radio streaming|live)$/i.test(title) ? { title, artist } : null;
+}
+
+function parseStreamMetadata(payload) {
+  if (payload && typeof payload === "object" && !(payload instanceof Uint8Array) && !(payload instanceof ArrayBuffer)) {
+    const title = payload.title || payload.TIT2 || payload.text || payload.value;
+    const artist = payload.artist || payload.TPE1 || "";
+    if (title && !/\b(?:ID3|PRIV|com\.apple\.streamingTransportStreamTimestamp)\b/i.test(String(title))) {
+      return { title: String(title).trim(), artist: String(artist).trim() };
+    }
+  }
+
+  if (typeof payload === "string") {
+    const streamTitle = payload.match(/StreamTitle\s*=\s*['\"]([^'\"]{2,180})['\"]/i);
+    if (streamTitle) return splitArtistTitle(streamTitle[1]);
+
+    // Safari puede exponer el primer texto ID3 seguido de la carga binaria PRIV.
+    // Conservamos únicamente el texto limpio anterior a la etiqueta ID3.
+    if (/\bID3\b|\bPRIV\b|com\.apple\.streamingTransportStreamTimestamp/i.test(payload)) {
+      const cleanPrefix = payload.split(/\bID3\b|\bPRIV\b|com\.apple\.streamingTransportStreamTimestamp/i)[0]
+        .replace(/[\u0000-\u001f]/g, " ").trim();
+      return cleanPrefix && cleanPrefix.length <= 180 ? { title: cleanPrefix, artist: "" } : null;
+    }
+    return splitArtistTitle(payload);
+  }
+
+  try {
+    const bytes = payload instanceof ArrayBuffer ? new Uint8Array(payload) : payload;
+    if (!(bytes instanceof Uint8Array)) return null;
+    const id3 = parseId3Frames(bytes);
+    if (id3) return id3;
+    const text = new TextDecoder("utf-8").decode(bytes);
+    if (/\bID3\b|\bPRIV\b|com\.apple\.streamingTransportStreamTimestamp/i.test(text)) return null;
+    const match = text.match(/StreamTitle\s*=\s*['\"]([^'\"]{2,180})['\"]/i);
+    return match ? splitArtistTitle(match[1]) : null;
+  } catch (error) {
+    console.debug("No se pudieron leer metadatos de la emisión", error);
+  }
+  return null;
+}
+
+function recordSongMetadata(metadata) {
+  if (!currentStation || !metadata || !metadata.title) return;
+  const title = String(metadata.title).trim();
+  const artist = String(metadata.artist || "").trim();
+  if (!title || title.length > 180) return;
+  const key = `${currentStation.id || currentStation.name}|${artist}|${title}`.toLowerCase();
+  const now = Date.now();
+  if (key === lastRecordedTrackKey && now - lastRecordedTrackAt < 30 * 60 * 1000) return;
+  lastRecordedTrackKey = key;
+  lastRecordedTrackAt = now;
+  const entry = {
+    title,
+    artist,
+    station: currentStation.name,
+    timestamp: now
+  };
+  songHistory.unshift(entry);
+  songHistory = songHistory.slice(0, 20);
+  saveJSON(HISTORY_KEY, songHistory);
+  songTitle.textContent = artist ? `${artist} · ${title}` : title;
+  renderSongHistory();
+}
+
+function handleTextTrack(track) {
+  if (!track) return;
+  try { track.mode = "hidden"; } catch {}
+  track.addEventListener("cuechange", () => {
+    const cue = track.activeCues && track.activeCues[0];
+    if (!cue) return;
+    const parsed = parseStreamMetadata(cue.text || cue.value || "");
+    if (parsed) recordSongMetadata(parsed);
+  });
+}
+
+if (audio.textTracks) {
+  Array.from(audio.textTracks).forEach(handleTextTrack);
+  audio.textTracks.addEventListener?.("addtrack", event => handleTextTrack(event.track));
+  audio.addEventListener("loadedmetadata", () => Array.from(audio.textTracks).forEach(handleTextTrack));
+}
+
+function renderSongHistory() {
+  const list = document.getElementById("historyList");
+  const empty = document.getElementById("historyEmpty");
+  if (!list || !empty) return;
+  list.innerHTML = "";
+  empty.hidden = songHistory.length > 0;
+  songHistory.forEach(entry => {
+    const row = document.createElement("article");
+    row.className = "history-row";
+    const info = document.createElement("div");
+    info.className = "history-info";
+    const name = document.createElement("strong");
+    name.textContent = entry.title;
+    const detail = document.createElement("span");
+    detail.textContent = entry.artist || "";
+    detail.hidden = !entry.artist;
+    const time = document.createElement("time");
+    time.dateTime = new Date(entry.timestamp).toISOString();
+    time.textContent = new Date(entry.timestamp).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    info.append(name, detail);
+    row.append(info, time);
+    list.appendChild(row);
+  });
+}
+
+/* =====================================================
+   PROGRAMMING GUIDE · TDTCHANNELS RADIO EPG JSON
+===================================================== */
+
+const scheduleModal = document.getElementById("scheduleModal");
+const scheduleStationName = document.getElementById("scheduleStationName");
+const scheduleContent = document.getElementById("scheduleContent");
+const scheduleExternalLink = document.getElementById("scheduleExternalLink");
+
+function getStationEpgId(station) {
+  if (!station) return null;
+  if (station.epg_id) return station.epg_id;
+  const match = catalog.find(item => item.id === station.id) ||
+    catalog.find(item => item.name.toLocaleLowerCase("es") === String(station.name || "").toLocaleLowerCase("es"));
+  return match ? match.epg_id : null;
+}
+
+function normalizeEpgRoot(data) {
+  if (Array.isArray(data)) return data;
+  if (data && Array.isArray(data.channels)) return data.channels;
+  if (data && Array.isArray(data.epg)) return data.epg;
+  if (data && data.channels && typeof data.channels === "object") {
+    return Object.entries(data.channels).map(([id, value]) => ({ id, ...value }));
+  }
+  if (data && typeof data === "object") {
+    // Algunas variantes publican el identificador EPG como clave del objeto raíz.
+    const entries = Object.entries(data).filter(([, value]) => value && typeof value === "object");
+    if (entries.length) return entries.map(([id, value]) => ({ id, ...value }));
+  }
+  throw new Error("El JSON EPG no contiene una lista de canales reconocible");
+}
+
+async function loadRadioEpg() {
+  if (radioEpg) return radioEpg;
+  if (radioEpgPromise) return radioEpgPromise;
+
+  radioEpgPromise = (async () => {
+    // Primero intentamos una copia local para evitar restricciones CORS.
+    try {
+      const localResponse = await fetch("./radio-epg.json", { cache: "no-store" });
+      if (localResponse.ok) return normalizeEpgRoot(await localResponse.json());
+    } catch (_) { /* La copia local es opcional. */ }
+
+    const response = await fetch(RADIO_EPG_URL, { cache: "no-store" });
+    if (!response.ok) throw new Error(`EPG HTTP ${response.status}`);
+    return normalizeEpgRoot(await response.json());
+  })();
+
+  try {
+    radioEpg = await radioEpgPromise;
+    return radioEpg;
+  } catch (error) {
+    radioEpgPromise = null;
+    throw error;
+  }
+}
+
+function epgTimestamp(value) {
+  if (value === null || value === undefined || value === "") return NaN;
+
+  // XMLTV compacto: YYYYMMDDHHmmss[ +/-ZZZZ ]. Debe comprobarse
+  // antes de tratar la cadena como un timestamp Unix.
+  const compact = String(value).trim().match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:\s*([+-])(\d{2})(\d{2}))?$/);
+  if (compact) {
+    const [, y, mo, d, h, mi, sec, sign, offH, offM] = compact;
+    let timestamp = Date.UTC(+y, +mo - 1, +d, +h, +mi, +sec);
+    if (sign) {
+      const offset = (+offH * 60 + +offM) * 60000 * (sign === "+" ? 1 : -1);
+      timestamp -= offset;
+    }
+    return timestamp;
+  }
+
+  if (typeof value === "number" || /^\d+(?:\.\d+)?$/.test(String(value).trim())) {
+    let number = Number(value);
+    if (!Number.isFinite(number)) return NaN;
+    // Admite segundos, milisegundos y microsegundos Unix.
+    if (number >= 1e14) number /= 1000;
+    else if (number < 1e11) number *= 1000;
+    return number;
+  }
+
+  const text = String(value).trim();
+  const parsed = Date.parse(text);
+  return Number.isFinite(parsed) ? parsed : NaN;
+}
+
+function normalizeEpgKey(value) {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("es").replace(/[^a-z0-9]/g, "");
+}
+
+function findEpgChannel(data, station, epgId) {
+  const targetId = normalizeEpgKey(epgId);
+  const targetName = normalizeEpgKey(station && station.name);
+  const idFields = ["name", "id", "epg_id", "epgId", "epgID", "channel", "tvg_id", "tvgId", "tvg-id"];
+  const exactId = data.find(item => idFields.some(key => normalizeEpgKey(item && item[key]) === targetId));
+  if (exactId) return exactId;
+  return data.find(item => [item && item.name, item && item.id, item && item.channel]
+    .some(value => normalizeEpgKey(value) === targetName));
+}
+
+function pickEpgField(object, names, pattern) {
+  if (!object || typeof object !== "object") return undefined;
+  const entries = Object.entries(object);
+  for (const name of names) {
+    const found = entries.find(([key, value]) => key.toLowerCase() === name && value !== null && value !== undefined && value !== "");
+    if (found) return found[1];
+  }
+  const found = entries.find(([key, value]) => pattern.test(key.toLowerCase()) && value !== null && value !== undefined && value !== "");
+  return found ? found[1] : undefined;
+}
+
+function getEventBounds(event) {
+  if (!event || typeof event !== "object") return { start: NaN, end: NaN };
+  const startValue = pickEpgField(event,
+    ["start", "start_time", "starttime", "start_timestamp", "starttimestamp", "start_ts", "start_at", "startat", "startdatetime", "start_date_time", "startdate", "begin", "begin_time", "from", "inicio", "fecha_inicio", "time", "timestamp", "datetime", "date"],
+    /(start|begin|inicio|from|^time$|timestamp|datetime|^date$)/);
+  const endValue = pickEpgField(event,
+    ["end", "stop", "end_time", "endtime", "end_timestamp", "endtimestamp", "end_ts", "end_at", "endat", "enddatetime", "end_date_time", "enddate", "to", "until", "finish", "fin", "fecha_fin"],
+    /(end|stop|finish|until|fecha_fin|(^|_)to$|^fin$)/);
+
+  const start = epgTimestamp(startValue);
+  let end = epgTimestamp(endValue);
+  if (!Number.isFinite(end) && Number.isFinite(start)) {
+    const durationValue = event.duration ?? event.duration_seconds ?? event.durationSeconds ?? event.length;
+    if (typeof durationValue === "string" && /^\d{1,2}:\d{2}(?::\d{2})?$/.test(durationValue.trim())) {
+      const parts = durationValue.trim().split(":").map(Number);
+      const seconds = parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1];
+      end = start + seconds * 1000;
+    } else if (Number.isFinite(Number(durationValue)) && durationValue !== null && durationValue !== "") {
+      const duration = Number(durationValue);
+      end = start + (duration < 100000 ? duration * 1000 : duration);
+    }
+  }
+  return { start, end };
+}
+
+function formatEpgTime(value) {
+  return new Date(value).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+}
+
+function renderScheduleEvents(channel) {
+  const now = Date.now();
+  const eventCandidate = channel.events ?? channel.programmes ?? channel.programs ?? channel.items ?? channel.schedule ?? channel.event;
+  let rawEvents = Array.isArray(eventCandidate) ? eventCandidate : [];
+  if (!rawEvents.length && eventCandidate && typeof eventCandidate === "object") {
+    rawEvents = Object.entries(eventCandidate).map(([key, value]) => {
+      if (value && typeof value === "object") return { start: key, ...value };
+      return { start: key, title: String(value || "") };
+    });
+  }
+
+  const parsed = rawEvents.map(event => {
+    const bounds = getEventBounds(event);
+    return {
+      title: String(event.title || event.name || event.programme || event.program || event.description || event.label || event.event || "Programa sin título"),
+      start: bounds.start,
+      end: bounds.end
+    };
+  }).filter(event => Number.isFinite(event.start)).sort((a, b) => a.start - b.start);
+
+  // Algunas exportaciones omiten el final y solo publican el inicio.
+  // En ese caso usamos el inicio del siguiente programa como límite.
+  parsed.forEach((event, index) => {
+    if (!Number.isFinite(event.end) || event.end <= event.start) {
+      const next = parsed[index + 1];
+      event.end = next && next.start > event.start ? next.start : event.start + 60 * 60 * 1000;
+    }
+  });
+
+  const events = parsed.filter(event => event.end > now).slice(0, 12);
+  if (!events.length) {
+    scheduleContent.textContent = rawEvents.length
+      ? "La guía contiene programas, pero no hay horarios futuros válidos para esta emisora."
+      : "La guía no contiene emisiones para esta emisora.";
+    return;
+  }
+
+  scheduleContent.innerHTML = "";
+  events.forEach(event => {
+    const row = document.createElement("article");
+    row.className = "epg-event" + (event.start <= now && event.end > now ? " is-current" : "");
+    const time = document.createElement("time");
+    time.textContent = `${formatEpgTime(event.start)} – ${formatEpgTime(event.end)}`;
+    const title = document.createElement("strong");
+    title.textContent = event.title;
+    const state = document.createElement("span");
+    state.className = "epg-event-state";
+    state.textContent = event.start <= now && event.end > now ? "AHORA" : "PRÓXIMAMENTE";
+    row.append(time, title, state);
+    scheduleContent.appendChild(row);
+  });
+}
+
+document.getElementById("scheduleButton").addEventListener("click", async () => {
+  scheduleStationName.textContent = currentStation ? currentStation.name : "Selecciona una emisora";
+  scheduleContent.textContent = "Cargando programación de TDTChannels…";
+  scheduleExternalLink.href = RADIO_EPG_URL;
+  scheduleModal.classList.add("show");
+  scheduleModal.setAttribute("aria-hidden", "false");
+
+  const epgId = getStationEpgId(currentStation);
+  if (!currentStation) {
+    scheduleContent.textContent = "Primero selecciona una emisora en Radio.";
+    return;
+  }
+  if (!epgId) {
+    scheduleContent.textContent = "Esta emisora no tiene identificador EPG en el catálogo de TDTChannels.";
+    return;
+  }
+
+  try {
+    const data = await loadRadioEpg();
+    const channel = findEpgChannel(data, currentStation, epgId);
+    if (!channel) {
+      scheduleContent.textContent = `No hemos encontrado el identificador ${epgId} en la guía EPG de TDTChannels.`;
+      return;
+    }
+    renderScheduleEvents(channel);
+  } catch (error) {
+    console.warn("No se pudo cargar la guía EPG", error);
+    scheduleContent.textContent = "No se pudo descargar el JSON EPG desde el navegador (posible restricción CORS). Puedes abrir el archivo de la guía y, si hace falta, guardar una copia local llamada radio-epg.json junto a index.html.";
+  }
+});
+
+document.getElementById("closeSchedule").addEventListener("click", () => {
+  scheduleModal.classList.remove("show");
+  scheduleModal.setAttribute("aria-hidden", "true");
+});
+
+document.getElementById("historyButton").addEventListener("click", () => {
+  renderSongHistory();
+  document.getElementById("historyModal").classList.add("show");
+  document.getElementById("historyModal").setAttribute("aria-hidden", "false");
+});
+
+document.getElementById("closeHistory").addEventListener("click", () => {
+  document.getElementById("historyModal").classList.remove("show");
+  document.getElementById("historyModal").setAttribute("aria-hidden", "true");
+});
+
+document.getElementById("clearHistory").addEventListener("click", () => {
+  songHistory = [];
+  saveJSON(HISTORY_KEY, songHistory);
+  renderSongHistory();
+});
+
+/* =====================================================
    PLAYER EVENTS
 ===================================================== */
 
@@ -1083,6 +1440,7 @@ audio.addEventListener(
     setStatus(
       "● Reproduciendo"
     );
+    setNowPlayingAnimation(true);
 
   }
 );
@@ -1094,6 +1452,7 @@ audio.addEventListener(
 
     playButton.textContent =
       "▶";
+    setNowPlayingAnimation(false);
 
   }
 );
@@ -1106,6 +1465,7 @@ audio.addEventListener(
     setStatus(
       "Buffering..."
     );
+    setNowPlayingAnimation(false);
 
   }
 );
@@ -1122,6 +1482,7 @@ audio.addEventListener(
       setStatus(
         "Error de conexión"
       );
+      setNowPlayingAnimation(false);
 
       scheduleReconnect();
 
@@ -1247,96 +1608,93 @@ function clearReconnect() {
 
 
 /* =====================================================
-   SOURCE SELECTOR
+   SOURCE CHOOSER
 ===================================================== */
 
-function updateSourceSelector() {
+const sourceModal = document.getElementById("sourceModal");
+const sourceChoices = document.getElementById("sourceChoices");
+let sourceChoiceResolve = null;
 
-  const sources =
-    currentStation?.options || [];
-
-
-  sourceSelect.innerHTML = "";
-
-
-  if (
-    sources.length <= 1
-  ) {
-
-    sourceSelector.classList.add(
-      "hidden"
-    );
-
-    return;
-
-  }
-
-
-  sourceSelector.classList.remove(
-    "hidden"
-  );
-
-
-  sources.forEach(
-    (source, index) => {
-
-      const option =
-        document.createElement(
-          "option"
-        );
-
-      option.value =
-        index;
-
-      option.textContent =
-        source.label ||
-        `Fuente ${index + 1}`;
-
-
-      sourceSelect.appendChild(
-        option
-      );
-
-    }
-  );
-
-
-  sourceSelect.value =
-    currentSourceIndex;
-
+function chooseStationSource(station) {
+  return new Promise(resolve => {
+    sourceChoiceResolve = resolve;
+    sourceChoices.innerHTML = "";
+    (station.options || []).forEach((source, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "source-choice";
+      const format = String(source.format || detectFormat(source.url) || "audio").toUpperCase();
+      const label = source.label || format || `Fuente ${index + 1}`;
+      button.innerHTML = `<strong></strong><span></span>`;
+      button.querySelector("strong").textContent = label;
+      button.querySelector("span").textContent = format;
+      button.addEventListener("click", () => closeSourceChooser(index));
+      sourceChoices.appendChild(button);
+    });
+    sourceModal.classList.add("show");
+    sourceModal.setAttribute("aria-hidden", "false");
+  });
 }
 
-
-sourceSelect.addEventListener(
-  "change",
-  () => {
-
-    currentSourceIndex =
-      Number(
-        sourceSelect.value
-      );
-
-
-    playSource(
-      currentStation.options[
-        currentSourceIndex
-      ]
-    );
-
+function closeSourceChooser(index = null) {
+  sourceModal.classList.remove("show");
+  sourceModal.setAttribute("aria-hidden", "true");
+  if (sourceChoiceResolve) {
+    sourceChoiceResolve(index);
+    sourceChoiceResolve = null;
   }
-);
+}
 
+document.getElementById("closeSourceChooser").addEventListener("click", () => closeSourceChooser(null));
+sourceModal.addEventListener("click", event => {
+  if (event.target === sourceModal) closeSourceChooser(null);
+});
 
 /* =====================================================
    PLAYER UI
 ===================================================== */
 
+function setNowPlayingAnimation(active) {
+  const card = document.getElementById("nowPlayingCard");
+  if (card) card.classList.toggle("is-playing", Boolean(active));
+}
+
 function updatePlayer() {
 
+  const nowPlayingCard = document.getElementById("nowPlayingCard");
+  const nowPlayingName = document.getElementById("nowPlayingName");
+  const nowPlayingLogo = document.getElementById("nowPlayingLogo");
+  const nowPlayingPlaceholder = document.getElementById("nowPlayingPlaceholder");
+
+  // La tarjeta permanece visible en Radio incluso antes de elegir emisora.
+  // Así la zona central no desaparece por depender de un evento de reproducción.
+  if (nowPlayingCard) nowPlayingCard.hidden = false;
+  setNowPlayingAnimation(!audio.paused && !audio.ended);
+
   if (!currentStation) {
+    if (nowPlayingName) nowPlayingName.textContent = "Selecciona una emisora";
+    const nowPlayingStatus = document.getElementById("nowPlayingStatus");
+    if (nowPlayingStatus) nowPlayingStatus.textContent = "Elige una emisora de tu lista para empezar";
+    if (nowPlayingLogo) {
+      nowPlayingLogo.removeAttribute("src");
+      nowPlayingLogo.style.display = "none";
+    }
+    if (nowPlayingPlaceholder) nowPlayingPlaceholder.style.display = "block";
     return;
   }
 
+  if (nowPlayingName) nowPlayingName.textContent = currentStation.name;
+  if (nowPlayingLogo && nowPlayingPlaceholder) {
+    if (currentStation.logo) {
+      nowPlayingLogo.src = currentStation.logo;
+      nowPlayingLogo.style.display = "block";
+      nowPlayingPlaceholder.style.display = "none";
+    } else {
+      nowPlayingLogo.removeAttribute("src");
+      nowPlayingLogo.style.display = "none";
+      nowPlayingPlaceholder.style.display = "block";
+    }
+  }
 
   stationName.textContent =
     currentStation.name;
@@ -1374,9 +1732,6 @@ function updatePlayer() {
   }
 
 
-  updateFavoriteButton();
-
-  updateSourceSelector();
 
 }
 
@@ -1388,6 +1743,9 @@ function setStatus(
   playerStatus.textContent =
     text;
 
+  const nowPlayingStatus = document.getElementById("nowPlayingStatus");
+  if (nowPlayingStatus) nowPlayingStatus.textContent = text;
+
 }
 
 
@@ -1395,189 +1753,59 @@ function setStatus(
    FAVORITES
 ===================================================== */
 
-function isFavorite(
-  station
-) {
-
-  return favorites.some(
-    item =>
-      item.id === station.id
-  );
-
+function isInLibrary(station) {
+  return library.some(item => item.id === station.id);
 }
 
+function isFavorite(station) {
+  return favorites.some(item => item.id === station.id);
+}
 
-function toggleFavorite(
-  station
-) {
+function persistCollections() {
+  saveJSON(CONFIG.libraryKey, library);
+  saveJSON(CONFIG.storageKey, favorites);
+}
 
-  if (
-    isFavorite(station)
-  ) {
+function addToLibrary(station) {
+  if (!isInLibrary(station)) library.push(station);
+  persistCollections();
+  renderLibrary();
+}
 
-    favorites =
-      favorites.filter(
-        item =>
-          item.id !== station.id
-      );
-
-  } else {
-
-    favorites.push(
-      station
-    );
-
-  }
-
-
-  saveJSON(
-    CONFIG.storageKey,
-    favorites
-  );
-
-
-  updateFavoriteButton();
-
+function removeFromLibrary(station) {
+  library = library.filter(item => item.id !== station.id);
+  favorites = favorites.filter(item => item.id !== station.id);
+  persistCollections();
+  renderLibrary();
   renderFavorites();
-
 }
 
-
-function updateFavoriteButton() {
-
-  if (
-    !currentStation
-  ) {
-
-    favoriteButton.textContent =
-      "♡ Favorito";
-
-    return;
-
+function toggleFavorite(station) {
+  if (!isInLibrary(station)) library.push(station);
+  if (isFavorite(station)) {
+    favorites = favorites.filter(item => item.id !== station.id);
+  } else {
+    favorites.push(station);
   }
-
-
-  favoriteButton.textContent =
-    isFavorite(currentStation)
-      ? "♥ Quitar favorito"
-      : "♡ Favorito";
-
+  persistCollections();
+  renderLibrary();
+  renderFavorites();
 }
 
-
-favoriteButton.addEventListener(
-  "click",
-  () => {
-
-    if (
-      currentStation
-    ) {
-
-      toggleFavorite(
-        currentStation
-      );
-
-    }
-
-  }
-);
-
-
-/* =====================================================
-   FAVORITES UI
-===================================================== */
+function renderLibrary() {
+  const container = document.getElementById("radioLibraryList");
+  const empty = document.getElementById("emptyRadioLibrary");
+  container.innerHTML = "";
+  empty.style.display = library.length ? "none" : "block";
+  library.forEach(station => container.appendChild(createStationElement(station, "library")));
+}
 
 function renderFavorites() {
-
-  const container =
-    document.getElementById(
-      "favoritesList"
-    );
-
-  const empty =
-    document.getElementById(
-      "emptyFavorites"
-    );
-
-
+  const container = document.getElementById("favoritesList");
+  const empty = document.getElementById("emptyFavorites");
   container.innerHTML = "";
-
-
-  if (
-    favorites.length === 0
-  ) {
-
-    empty.style.display =
-      "block";
-
-    return;
-
-  }
-
-
-  empty.style.display =
-    "none";
-
-
-  favorites.forEach(
-    station => {
-
-      const item =
-        createStationElement(
-          station
-        );
-
-
-      const remove =
-        document.createElement(
-          "button"
-        );
-
-      remove.textContent =
-        "🗑";
-
-
-      remove.addEventListener(
-        "click",
-        () => {
-
-          favorites =
-            favorites.filter(
-              item =>
-                item.id !== station.id
-            );
-
-
-          saveJSON(
-            CONFIG.storageKey,
-            favorites
-          );
-
-
-          renderFavorites();
-
-          updateFavoriteButton();
-
-        }
-      );
-
-
-      item
-        .querySelector(
-          ".radio-actions"
-        )
-        .appendChild(
-          remove
-        );
-
-
-      container.appendChild(
-        item
-      );
-
-    }
-  );
-
+  empty.style.display = favorites.length ? "none" : "block";
+  favorites.forEach(station => container.appendChild(createStationElement(station, "library")));
 }
 
 
@@ -1588,22 +1816,6 @@ function renderFavorites() {
 const stationModal =
   document.getElementById(
     "stationModal"
-  );
-
-
-document
-  .getElementById(
-    "addStationButton"
-  )
-  .addEventListener(
-    "click",
-    () => {
-
-      stationModal.classList.add(
-        "show"
-      );
-
-    }
   );
 
 
@@ -1696,15 +1908,7 @@ document
       };
 
 
-      favorites.push(
-        station
-      );
-
-
-      saveJSON(
-        CONFIG.storageKey,
-        favorites
-      );
+      addToLibrary(station);
 
 
       stationModal.classList.remove(
@@ -1914,20 +2118,11 @@ autoReconnect.checked =
   settings.autoReconnect;
 
 
-darkMode.addEventListener(
-  "change",
-  () => {
-
-    settings.darkMode =
-      darkMode.checked;
-
-    saveJSON(
-      CONFIG.settingsKey,
-      settings
-    );
-
-  }
-);
+darkMode.addEventListener("change", () => {
+  settings.darkMode = darkMode.checked;
+  applyTheme();
+  saveJSON(CONFIG.settingsKey, settings);
+});
 
 
 autoReconnect.addEventListener(
@@ -1982,18 +2177,12 @@ document
 
 
       favorites = [];
-
-
-      saveJSON(
-        CONFIG.storageKey,
-        favorites
-      );
-
-
+      library = [];
+      persistCollections();
+      renderLibrary();
       renderFavorites();
 
-      updateFavoriteButton();
-
+    
     }
   );
 
@@ -2125,6 +2314,7 @@ audio.volume =
   Number(volume.value);
 
 
+renderLibrary();
 renderFavorites();
 
 loadCatalog();
